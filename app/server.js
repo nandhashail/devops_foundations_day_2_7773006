@@ -14,7 +14,7 @@ if (cluster.isPrimary) {
   cluster.on('exit', (worker, code, signal) => {
     console.log(`Worker ${worker.process.pid} exited with code '${code}' and signal '${signal}'`);
     if (!worker.exitedAfterDisconnect) {
-      console.log('Restarting worker ${worker.process.pid}, as it looks like its exit was unintentional');
+      console.log(`Restarting worker ${worker.process.pid}, as it looks like its exit was unintentional`);
       cluster.fork();
     }
   });
