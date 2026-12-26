@@ -18,7 +18,7 @@ data "amazon-ami" "ubuntu" {
   }
   most_recent = true
   owners      = ["099720109477"] # Canonical's official AWS Account ID
-  region      = "us-east-2"
+  region      = "eu-central-1"
 }
 
 # Start the build with the Ubuntu AMI as the source
@@ -26,7 +26,7 @@ source "amazon-ebs" "ubuntu" {
   ami_name        = "vervium-cloud-ai-${uuidv4()}"
   ami_description = "Vervium Cloud AI on Ubuntu."
   instance_type   = "t3.micro"
-  region          = "us-east-2"
+  region          = "eu-central-1"
   source_ami      = data.amazon-ami.ubuntu.id
   ssh_username    = "ubuntu"
 }
