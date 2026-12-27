@@ -1,0 +1,38 @@
+{
+  "agent": {
+    "metrics_collection_interval": 60,
+    "region": "eu-central-1"
+  },
+  "metrics": {
+    "namespace": "VerviumCloudAI",
+    "append_dimensions": {
+      "InstanceId": "${aws:InstanceId}"
+    },
+    "metrics_collected": {
+      "disk": {
+        "measurement": [
+          "used_percent"
+        ],
+        "resources": [
+          "/"
+        ],
+        "drop_device": true
+      },
+      "mem": {
+        "measurement": [
+          "mem_used_percent"
+        ]
+      },
+      "cpu": {
+        "measurement": [
+          {
+            "name": "cpu_usage_user",
+            "rename": "cpu_usage_user",
+            "unit": "Percent"
+          }
+        ],
+        "totalcpu": true
+      }
+    }
+  }
+}

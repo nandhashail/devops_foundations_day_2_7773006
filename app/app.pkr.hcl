@@ -1,5 +1,4 @@
 packer {
-  # We need the AWS plugin to build AMIs
   required_plugins {
     amazon = {
       version = ">= 1.8.1"
@@ -8,55 +7,97 @@ packer {
   }
 }
 
-# Use a data source to automatically find the ID of the latest Ubuntu AMI. AWS releases new versions of this AMI on
-# a regular basis, and it's important to get the latest version, as it has all the newest updates and security patches.
 data "amazon-ami" "ubuntu" {
   filters = {
     name                = "ubuntu/images/hvm-ssd*/ubuntu-resolute-26.04-amd64-server-*"
     root-device-type    = "ebs"
     virtualization-type = "hvm"
   }
+
   most_recent = true
-  owners      = ["099720109477"] # Canonical's official AWS Account ID
+  owners      = ["099720109477"]
   region      = "eu-central-1"
+  profile     = "personal-mgmt-admin"
 }
 
-# Start the build with the Ubuntu AMI as the source
 source "amazon-ebs" "ubuntu" {
   ami_name        = "vervium-cloud-ai-${uuidv4()}"
-  ami_description = "Vervium Cloud AI on Ubuntu."
+  ami_description = "Vervium Cloud AI on Ubuntu with CloudWatch Agent"
   instance_type   = "t3.micro"
   region          = "eu-central-1"
+  profile         = "personal-mgmt-admin"
   source_ami      = data.amazon-ami.ubuntu.id
   ssh_username    = "ubuntu"
 }
 
-# Specify the build steps here
 build {
   sources = ["source.amazon-ebs.ubuntu"]
 
-  # Copy the app code
+  # Copy the application directory
   provisioner "file" {
-    sources     = ["../app"]
+    source      = "../app"
     destination = "/tmp/"
   }
 
-  # Create an app-user and use it to install all the app's dependencies
+  # Upload CloudWatch Agent configuration
+  provisioner "file" {
+    source      = "amazon-cloudwatch-agent.json"
+    destination = "/tmp/amazon-cloudwatch-agent.json"
+  }
+
+  # Upload Supervisor configuration
+  provisioner "file" {
+    source      = "cloudwatch-agent.conf"
+    destination = "/tmp/cloudwatch-agent.conf"
+  }
+
   provisioner "shell" {
     inline = [
-      # Create a more limited user named app-user (this will also create a home dir for that user)
+      # Create application user
       "sudo useradd -m -s /bin/bash app-user",
 
-      # Copy the app code into app-user's home dir
+      # Move application files
       "sudo mv /tmp/app /home/app-user",
       "sudo chown -R app-user:app-user /home/app-user/app",
 
-      # As the app-user, install the app's dependencies
+      # Install application dependencies
       "sudo -u app-user -H bash /home/app-user/app/install-dependencies.sh",
 
-      # Use systemd as a process supervisor, configuring the app to start on boot, and restarting it any time it crashes
+      # Configure application service
       "sudo mv /home/app-user/app/vervium-cloud-ai.service /etc/systemd/system/",
-      "sudo systemctl enable vervium-cloud-ai"
+      "sudo systemctl daemon-reload",
+      "sudo systemctl enable vervium-cloud-ai",
+
+      # Install Supervisor and wget
+      "sudo apt-get update",
+      "sudo apt-get install -y supervisor wget",
+
+      # Download CloudWatch Agent
+      "wget -q https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb -O /tmp/amazon-cloudwatch-agent.deb",
+
+      # Install CloudWatch Agent
+      "sudo dpkg -i /tmp/amazon-cloudwatch-agent.deb",
+
+      # Copy agent configuration
+      "sudo cp /tmp/amazon-cloudwatch-agent.json /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json",
+
+      # Generate runtime configuration
+      "sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json",
+
+      # Install Supervisor configuration
+      "sudo cp /tmp/cloudwatch-agent.conf /etc/supervisor/conf.d/cloudwatch-agent.conf",
+
+      # Let Supervisor manage the agent instead of systemd
+      "sudo systemctl disable --now amazon-cloudwatch-agent || true",
+
+      # Enable Supervisor
+      "sudo systemctl enable supervisor",
+      "sudo systemctl start supervisor",
+      "sudo supervisorctl reread",
+      "sudo supervisorctl update",
+
+      # Stop agent before AMI creation
+      "sudo supervisorctl stop cloudwatch-agent || true"
     ]
   }
 }

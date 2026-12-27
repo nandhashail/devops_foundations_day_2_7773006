@@ -7,6 +7,7 @@ terraform {
   }
 }
 
+# Main AWS provider - Frankfurt
 provider "aws" {
   region  = "eu-central-1"
   profile = "personal-mgmt-admin"
@@ -19,50 +20,51 @@ provider "aws" {
   profile = "personal-mgmt-admin"
 }
 
-# EC2 Instance 1
-module "vervium_ec2" {
-  source = "git::https://github.com/nandhashail/opentofu-modules.git//vervium-ec2?ref=v1.0.0"
+# Find the Default VPC
+data "aws_vpc" "default" {
+  default = true
+}
 
-  name          = "vervium-cloud-ai"
-  ami           = "ami-097e4b253515ffff0"
+# Find subnets belonging to the Default VPC
+data "aws_subnets" "default" {
+  filter {
+    name   = "vpc-id"
+    values = [data.aws_vpc.default.id]
+  }
+}
+
+# Application Load Balancer
+module "vervium_alb" {
+  source = "../modules/vervium-alb"
+
+  name       = "vervium-cloud-ai"
+  vpc_id     = data.aws_vpc.default.id
+  subnet_ids = data.aws_subnets.default.ids
+}
+
+# Auto Scaling Group
+module "vervium_asg" {
+  source = "../modules/vervium-asg"
+
+  name = "vervium-cloud-ai"
+
+  ami           = "ami-06d497f35e2979a9e"
   instance_type = "t3.micro"
-  key_name      = "nandhashail_keypair"
+
+  min_instances = 2
+  max_instances = 5
+
+  key_name = "nandhashail_keypair"
+
+  vpc_id     = data.aws_vpc.default.id
+  subnet_ids = data.aws_subnets.default.ids
+
+  target_group_arn = module.vervium_alb.target_group_arn
+
+  alb_security_group_id = module.vervium_alb.security_group_id
 }
 
-# EC2 Instance 2
-module "vervium_ec2_2" {
-  source = "git::https://github.com/nandhashail/opentofu-modules.git//vervium-ec2?ref=v1.0.0"
-
-  name          = "vervium-cloud-ai-2"
-  ami           = "ami-097e4b253515ffff0"
-  instance_type = "t3.micro"
-  key_name      = "nandhashail_keypair"
-}
-
-# EC2 Instance 3
-module "vervium_ec2_3" {
-  source = "git::https://github.com/nandhashail/opentofu-modules.git//vervium-ec2?ref=v1.0.0"
-
-  name          = "vervium-cloud-ai-3"
-  ami           = "ami-097e4b253515ffff0"
-  instance_type = "t3.micro"
-  key_name      = "nandhashail_keypair"
-}
-
-# Outputs from each module
-output "ip" {
-  value = module.vervium_ec2.ip
-}
-
-output "ip_2" {
-  value = module.vervium_ec2_2.ip
-}
-
-output "ip_3" {
-  value = module.vervium_ec2_3.ip
-}
-
-# Availability Monitoring for EC2 Instance 1
+# Availability monitoring through the ALB
 module "availability_monitoring" {
   source = "../modules/availability-monitoring"
 
@@ -73,9 +75,9 @@ module "availability_monitoring" {
 
   name = "vervium-cloud-ai"
 
-  ip     = module.vervium_ec2.ip
-  host   = null
-  port   = 8080
+  ip     = null
+  host   = module.vervium_alb.domain_name
+  port   = 80
   path   = "/"
   scheme = "http"
 
@@ -84,6 +86,13 @@ module "availability_monitoring" {
   ]
 }
 
+# ALB DNS name
+output "domain_name" {
+  description = "DNS name of the Vervium Cloud AI ALB"
+  value       = module.vervium_alb.domain_name
+}
+
+# Availability monitoring outputs
 output "health_check_id" {
   value = module.availability_monitoring.health_check_id
 }
