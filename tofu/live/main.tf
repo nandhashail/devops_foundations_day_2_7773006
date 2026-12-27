@@ -14,7 +14,7 @@ provider "aws" {
 
 # EC2 Instance 1
 module "vervium_ec2" {
-  source = "../modules/vervium-ec2"
+  source = "git::https://github.com/nandhashail/opentofu-modules.git//vervium-ec2?ref=v1.0.0"
 
   name          = "vervium-cloud-ai"
   ami           = "ami-097e4b253515ffff0"
@@ -24,7 +24,7 @@ module "vervium_ec2" {
 
 # EC2 Instance 2
 module "vervium_ec2_2" {
-  source = "../modules/vervium-ec2"
+  source = "git::https://github.com/nandhashail/opentofu-modules.git//vervium-ec2?ref=v1.0.0"
 
   name          = "vervium-cloud-ai-2"
   ami           = "ami-097e4b253515ffff0"
@@ -34,7 +34,7 @@ module "vervium_ec2_2" {
 
 # EC2 Instance 3
 module "vervium_ec2_3" {
-  source = "../modules/vervium-ec2"
+  source = "git::https://github.com/nandhashail/opentofu-modules.git//vervium-ec2?ref=v1.0.0"
 
   name          = "vervium-cloud-ai-3"
   ami           = "ami-097e4b253515ffff0"
